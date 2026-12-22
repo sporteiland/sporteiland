@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sporteiland</title>
+<meta name="claude:search" content="Sporteiland is een simpele sporttimer met beloningen. Je drukt op Ik ga nu, verdient punten die je nooit kwijtraakt en plant bomen op een eiland.">
+<style>
+:root{color-scheme:light;--zee:#bfe6ea;--bg:#f3fbfb;--tekst:#12343b;--knop:#12606b;--knoptekst:#fff;--zand:#f2d58a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--zee:#14454f;--bg:#0c2127;--tekst:#e4f4f3;--knop:#7fd6cf;--knoptekst:#08252a;--zand:#8d7438}}
+:root[data-theme="dark"]{color-scheme:dark;--zee:#14454f;--bg:#0c2127;--tekst:#e4f4f3;--knop:#7fd6cf;--knoptekst:#08252a;--zand:#8d7438}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tekst);font:18px/1.5 "Trebuchet MS",Verdana,sans-serif}
+main{max-width:26rem;margin:auto;padding:1rem;text-align:center}
+#eiland{background:var(--zee);border-radius:1.5rem;padding:2rem 1rem 1rem}
+#grond{background:var(--zand);border-radius:50%;min-height:7rem;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;font-size:2rem;padding:.5rem}
+#tijd{font-size:4rem;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:bold;width:100%;padding:1rem;margin:.3rem 0;border:0;border-radius:3rem;background:var(--knop);color:var(--knoptekst);cursor:pointer}
+input,select{font:inherit;padding:.5rem;max-width:100%}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--tekst);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Sporteiland</h1>
+<div id="eiland"><div id="grond"></div></div>
+<p><strong id="punten"></strong></p>
+<p><input id="naam" maxlength="20" placeholder="Je bijnaam" aria-label="Je bijnaam"> <select id="act" aria-label="Activiteit"><option>Wandelen</option><option>Fietsen</option><option>Kracht</option><option>Dansen</option><option>Rekken</option></select></p>
+<div id="tijd">0:00</div>
+<p id="bericht" aria-live="polite">Twee minuten telt ook.</p>
+<button id="start">Ik ga nu</button>
+<button id="plant">Plant een boom (35 punten)</button>
+<h2>Nu bezig</h2>
+<p id="maatjes">Samen sporten is nog niet ingesteld.</p>
+<button id="nodig">Kopieer uitnodigingslink</button>
+</main>
+<script>
+// Vul deze twee regels in met jouw Supabase-gegevens
+const URL_DB='https://bygvhcezyzxmfxlqyhdb.supabase.co';
+const SLEUTEL='sb_publishable_MTe2S3ke4wOJAAyqsaNrZw_QFbl9BR6';
+let s={punten:0,bomen:[],laatst:0};
+try{Object.assign(s,JSON.parse(localStorage.getItem('sporteiland'))||{})}catch(e){}
+const $=id=>document.getElementById(id);
+let begin=0,klok,bonus=false;
+function bewaar(){try{localStorage.setItem('sporteiland',JSON.stringify(s))}catch(e){}}
+function toon(){
+  $('punten').textContent=s.punten+' punten';
+  $('grond').textContent=s.bomen.join('')||'🏝️';
+  $('plant').disabled=s.punten<35;
+}
+function tik(){
+  const sec=Math.floor((Date.now()-begin)/1000);
+  $('tijd').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  if(sec>=300&&!bonus){
+    bonus=true;
+    const extra=Math.random()<0.2?20:10;
+    s.punten+=extra;bewaar();toon();
+    $('bericht').textContent='5 minuten! +'+extra+' punten'+(extra>10?' (verrassing: dubbel)':'');
+  }
+}
+$('start').onclick=()=>{
+  if(begin){
+    clearInterval(klok);tik();begin=0;
+    $('start').textContent='Ik ga nu';
+    $('bericht').textContent='Goed gedaan. Alles wat je verdiende blijft van jou.';
+    return;
+  }
+  const terug=s.laatst&&Date.now()-s.laatst>=7*864e5;
+  s.punten+=10+(terug?15:0);s.laatst=Date.now();bewaar();toon();
+  $('bericht').textContent=terug?'Welkom terug! +25 punten':'Je bent begonnen! +10 punten';
+  begin=Date.now();bonus=false;$('tijd').textContent='0:00';
+  klok=setInterval(tik,500);
+  $('start').textContent='Stoppen';
+};
+$('plant').onclick=()=>{
+  if(s.punten<35)return;
+  s.punten-=35;
+  s.bomen.push(['🌴','🌳','🌲','🌺'][Math.floor(Math.random()*4)]);
+  bewaar();toon();
+  $('bericht').textContent='Je eiland groeit!';
+};
+toon();
+
+const uuid=()=>crypto.randomUUID();
+let groep=new URLSearchParams(location.hash.slice(1)).get('g'),ik;
+try{groep=groep||localStorage.getItem('groep');ik=localStorage.getItem('ik')}catch(e){}
+groep=groep||uuid();ik=ik||uuid();
+try{localStorage.setItem('groep',groep);localStorage.setItem('ik',ik);$('naam').value=localStorage.getItem('naam')||''}catch(e){}
+async function db(fn,data){
+  const r=await fetch(URL_DB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SLEUTEL,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!r.ok)throw new Error();
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+async function ververs(){
+  if(!URL_DB)return;
+  try{
+    if(begin)await db('meld',{p_groep:groep,p_id:ik,p_naam:$('naam').value||'Maatje',p_activiteit:$('act').value});
+    else await db('stop',{p_id:ik});
+    const lijst=await db('wie',{p_groep:groep,p_id:ik});
+    $('maatjes').textContent=lijst.length?lijst.map(m=>m.naam+': '+m.activiteit).join(', '):'Nog niemand. Jij mag de eerste zijn.';
+  }catch(e){$('maatjes').textContent='Geen verbinding met de database.'}
+}
+$('start').addEventListener('click',()=>{try{localStorage.setItem('naam',$('naam').value)}catch(e){}ververs()});
+$('nodig').onclick=async()=>{
+  const link=location.origin+location.pathname+'#g='+groep;
+  try{await navigator.clipboard.writeText(link);$('bericht').textContent='Link gekopieerd.'}catch(e){$('bericht').textContent=link}
+};
+setInterval(ververs,20000);ververs();
+</script>
+</body>
+</html>
